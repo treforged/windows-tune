@@ -27,6 +27,9 @@
                           changed:false, would, undo_path, needs_admin,
                           reason}. Never needs admin, exit 0 (2 = unknown id).
 
+    wtcli.ps1 contract -Json   READ-ONLY. {ok, engine, version, areas {tune: [ids], net: [ids]}, verbs}: every id apply|undo|preview accepts.
+                          Escanor's ACTIONS list must equal it (VERA-1909). Exit 2 without -Json.
+
     wtcli.ps1 advisor disable-startup|enable-startup <entry name>
     wtcli.ps1 advisor service-manual|service-restore <service name>
     wtcli.ps1 advisor stop <pid>  |  advisor start <process name>
@@ -45,7 +48,7 @@
     The network comparison is lifted from 01-network-tune.ps1 by AST, so the
     targets live in one place (the same way tests\preflight.ps1 stage 10 does).
 #>
-param([Parameter(Position=0)][string]$Area, [Parameter(Position=1)][string]$Action, [Parameter(Position=2)][string]$Target, [string]$Out)
+param([Parameter(Position=0)][string]$Area, [Parameter(Position=1)][string]$Action, [Parameter(Position=2)][string]$Target, [string]$Out, [switch]$Json)
 
 function Get-PowerPlanGuid {
     $output = powercfg /getactivescheme
@@ -90,8 +93,8 @@ function Get-SideState {
 }
 
 function New-TweakRow {
-    param([string]$Id, [string]$Group, [string]$Name, [object]$Current, [object]$Recommended, [string]$State, [bool]$UndoReady, [bool]$NeedsAdmin, [string]$Why)
-    return [ordered]@{ id = $Id; group = $Group; name = $Name; current = $Current; recommended = $Recommended; state = $State; undo_ready = $UndoReady; needs_admin = $NeedsAdmin; why = $Why }
+    param([string]$Id, [string]$Group, [string]$Name, [object]$Current, [object]$Recommended, [string]$State, [bool]$UndoReady, [bool]$NeedsAdmin, [string]$Why, [string]$Area = 'tune')
+    return [ordered]@{ id = $Id; group = $Group; area = $Area; name = $Name; current = $Current; recommended = $Recommended; state = $State; undo_ready = $UndoReady; needs_admin = $NeedsAdmin; why = $Why }
 }
 
 function Get-PowerTweakRow {
@@ -191,6 +194,79 @@ function Get-NicPendingCount {
     return @{ Pending = $p.Count; Total = $total }
 }
 
+function Get-DohState {
+    param([object[]]$Flags)
+    if ($null -eq $Flags -or @($Flags).Count -eq 0) { return 'unknown' }
+    if (@($Flags | Where-Object { $null -eq $_ }).Count -gt 0) { return 'unknown' }
+    $on = @($Flags | Where-Object { $_ -eq $true }).Count
+    if ($on -eq @($Flags).Count) { return 'on' }
+    if ($on -eq 0) { return 'off' }
+    return 'partial'
+}
+
+function Get-DnsTweakRow {
+    param([object[]]$Flags, [bool]$UndoReady)
+    $state = Get-DohState -Flags $Flags
+    if ($state -eq 'unknown') { $current = $null; $total = 2 } else { $total = @($Flags).Count; $on = @($Flags | Where-Object { $_ -eq $true }).Count; $current = "$on of $total resolvers upgrade to DoH" }
+    New-TweakRow -Id 'dns' -Group 'network' -Area 'net' -Name 'Encrypted DNS (DoH)' -Current $current -Recommended "$total of $total resolvers upgrade to DoH" -State $state -UndoReady $UndoReady -NeedsAdmin $true -Why 'Sends DNS lookups to 1.1.1.1 and 1.0.0.1 over HTTPS, so your provider cannot read the names you look up.'
+}
+
+function Get-PrivacyTweakRow {
+    param([bool]$KeyReadable, [object]$Value, [bool]$UndoReady)
+
+    if (-not $KeyReadable) {
+        $current = $null
+        $state = 'unknown'
+    } elseif ($null -eq $Value) {
+        $current = 'not set (websites can read the language list)'
+        $state = 'off'
+    } elseif ($KeyReadable -and $Value -ne $null) {
+        $parsed = 0
+        if ($Value -is [array] -or [int]::TryParse([string]$Value, [ref]$parsed) -eq $false) {
+            $current = $null
+            $state = 'unknown'
+        } elseif ($parsed -eq 1) {
+            $current = 'language list hidden from websites'
+            $state = 'on'
+        } else {
+            $current = 'websites can read the language list'
+            $state = 'off'
+        }
+    } else {
+        $current = $null
+        $state = 'unknown'
+    }
+
+    New-TweakRow -Id 'privacy' -Group 'network' -Area 'net' -Name 'Hide language list from websites' -Current $current -Recommended 'language list hidden from websites' -State $state -UndoReady $UndoReady -NeedsAdmin $false -Why 'Stops websites reading the full list of your display languages, which is used to tell visitors apart.'
+}
+
+function Get-DohFlags {
+    try {
+        $flags = @();
+        foreach ($s in '1.1.1.1','1.0.0.1') {
+            $d = Get-DnsClientDohServerAddress -ServerAddress $s -ErrorAction Stop;
+            if ($null -eq $d -or $null -eq $d.PSObject.Properties['AutoUpgrade'] -or $null -eq $d.AutoUpgrade) {
+                return $null
+            }
+            $flags += [bool]$d.AutoUpgrade
+        }
+        return ,$flags
+    }
+    catch {
+        return $null
+    }
+}
+
+function Get-PrivacyReading {
+    try {
+        $p = Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\International\User Profile' -ErrorAction Stop;
+        return @{ KeyReadable = $true; Value = $p.HttpAcceptLanguageOptOut }
+    }
+    catch {
+        return @{ KeyReadable = $false; Value = $null }
+    }
+}
+
 function Get-TuneList {
     param([string]$Root)
     $scripts = Join-Path $Root 'scripts'
@@ -202,6 +278,9 @@ function Get-TuneList {
     $c = Get-NicPendingCount -Snapshot (Get-NicSnapshot -Staged $logic.Staged) -Staged $logic.Staged
     $rows += Get-NicTweakRow -Pending $c.Pending -Total $c.Total -UndoReady (Test-Path -LiteralPath (Join-Path $scripts '01-network-tune-revert.ps1'))
     $rows += Get-GameModeTweakRow -TaskName 'windows-tune game mode' -UndoReady (Test-Path -LiteralPath (Join-Path $scripts '09-game-mode-watcher-revert.ps1'))
+    $rows += Get-DnsTweakRow -Flags (Get-DohFlags) -UndoReady (Test-Path -LiteralPath (Join-Path $Root 'privacy\dns-encrypt-revert.ps1'))
+    $privacyReading = Get-PrivacyReading
+    $rows += Get-PrivacyTweakRow -KeyReadable $privacyReading.KeyReadable -Value $privacyReading.Value -UndoReady (Test-Path -LiteralPath (Join-Path $Root 'privacy\privacy-tune-revert.ps1'))
     return $rows
 }
 
@@ -885,14 +964,49 @@ function Get-FunctionText {
     return $fn.Extent.Text
 }
 
+function Get-ContractAreas {
+    param([string[]]$Keys)
+    $result = [ordered]@{
+        tune = @()
+        net = @()
+    }
+    foreach ($key in $Keys) {
+        if ($key -match '^(tune|net):(.+)$') {
+            $area = $matches[1]
+            $id = $matches[2]
+            $result[$area] += $id
+        }
+    }
+    $result.tune = @($result.tune | Sort-Object)
+    $result.net = @($result.net | Sort-Object)
+    return $result
+}
+
+function Get-ContractResult {
+    param([string]$Version, [string[]]$Keys)
+    return [ordered]@{
+        ok = $true
+        engine = 'windows-tune'
+        version = $Version
+        areas = (Get-ContractAreas -Keys $Keys)
+        verbs = @('preview','apply','undo')
+    }
+}
+
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -TotalCount 1).Trim()
+# The contract lists lowercase ids only, so a case variant (NIC, Tune, APPLY) is refused, never quietly accepted (VERA-1909 review)
+$cased = "$Area $Action $Target"
+if (($Area -eq 'tune' -or $Area -eq 'net') -and
+    ($cased -cne $cased.ToLowerInvariant())) {
+    Write-Result ([ordered]@{ ok = $false; reason = 'unknown command: names are lowercase' }) 2
+}
 try {
     if ($Area -eq 'tune' -and $Action -eq 'list') {
         $rows = @(Get-TuneList -Root $root)
         Write-Result ([ordered]@{ ok = $true; engine = 'windows-tune'; version = $version; tweaks = $rows }) 0
-    } elseif ($Area -eq 'advisor' -and $Action -eq 'inventory') { $denyReady = $true; try { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))) } catch { $denyReady = $false }; Write-Result (Get-AdvisorInventory -DenyReady $denyReady) 0 } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and ($Action -eq 'apply' -or $Action -eq 'undo')) { $r = Invoke-TuneAction -Root $root -Key ($Area + ':' + $Target) -Verb $Action; Write-Result $r.Result $r.Code } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and $Action -eq 'preview') { $r = Invoke-Preview -Root $root -Key ($Area + ':' + $Target); Write-Result $r.Result $r.Code } elseif ($Area -eq 'advisor' -and $Action -ne 'inventory') { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))); $r = Invoke-AdvisorAction -Verb $Action -Target $Target; Write-Result $r.Result $r.Code } else {
+    } elseif ($Area -eq 'advisor' -and $Action -eq 'inventory') { $denyReady = $true; try { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))) } catch { $denyReady = $false }; Write-Result (Get-AdvisorInventory -DenyReady $denyReady) 0 } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and ($Action -eq 'apply' -or $Action -eq 'undo')) { $r = Invoke-TuneAction -Root $root -Key ($Area + ':' + $Target) -Verb $Action; Write-Result $r.Result $r.Code } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and $Action -eq 'preview') { $r = Invoke-Preview -Root $root -Key ($Area + ':' + $Target); Write-Result $r.Result $r.Code } elseif ($Area -eq 'advisor' -and $Action -ne 'inventory') { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))); $r = Invoke-AdvisorAction -Verb $Action -Target $Target; Write-Result $r.Result $r.Code } elseif ($Area -eq 'contract') { if ($Json) { Write-Result (Get-ContractResult -Version $version -Keys @((Get-ActionTable).Keys)) 0 } else { Write-Result ([ordered]@{ ok = $false; reason = 'contract needs -Json' }) 2 } } else {
         Write-Result ([ordered]@{ ok = $false; reason = "unknown command: $Area $Action" }) 2
     }
 } catch {
