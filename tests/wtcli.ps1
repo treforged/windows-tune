@@ -88,6 +88,7 @@ try
     Copy-Item $cli -Destination $fx
     Copy-Item (Join-Path $repo 'VERSION') -Destination $fx
     Copy-Item (Join-Path $repo 'scripts\01-network-tune.ps1') -Destination (Join-Path $fx 'scripts')
+    Set-Content (Join-Path $fx 'scripts\restore-point.ps1') -Value 'function Invoke-RealRestoreGate { param([bool]$Preview) [PSCustomObject]@{ ok = $true; point = $null } }; function Format-RestoreLine { param($Gate) "RP-STANDIN" }' -Encoding ascii # stand-in: the real gate needs admin and a real restore point (tested in tests\restore-point.ps1)
     $fxCli = Join-Path $fx 'wtcli.ps1'
     $marker = Join-Path $fx 'privacy\applied.txt'
     $privacyScript = Join-Path $fx 'privacy\privacy-tune.ps1'

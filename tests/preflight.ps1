@@ -115,6 +115,7 @@ try {
     else { Fail "Choice 1 wiring: exit $LASTEXITCODE`n$($out -join "`n")" }
 
     Set-Content (Join-Path $scratch 'scripts\01-network-tune.ps1') 'param([switch]$BounceAdapter) "BOUNCE=$BounceAdapter"' -Encoding ascii
+    Set-Content (Join-Path $scratch 'scripts\restore-point.ps1') 'function Invoke-RealRestoreGate { param([bool]$Preview) [PSCustomObject]@{ ok = $true; point = $null } }; function Format-RestoreLine { param($Gate) "RP-STANDIN" }' -Encoding ascii # stand-in so the menu's change options reach their script (VERA-1908 gate is tested in tests\restore-point.ps1)
     $out = & $ps -NoProfile -ExecutionPolicy Bypass -File $menu -AcceptRisk -NoElevate -Yes -Choice 3
     if ($LASTEXITCODE -eq 0 -and ($out -join "`n") -match 'BOUNCE=True') { Pass 'Choice 3 -Yes reaches its script with -BounceAdapter as a switch' }
     else { Fail "Choice 3 wiring: exit $LASTEXITCODE`n$($out -join "`n")" }
@@ -1445,6 +1446,9 @@ if (-not (Test-Path $st31)) {
     if ($LASTEXITCODE -eq 0 -and ($o31 -join ' ') -match 'Dry run: nothing changed' -and -not (Test-Path $st31)) { Pass '12 -DryRun exit 0 and wrote no state file' } else { Fail "12 -DryRun: exit $LASTEXITCODE`n$o31" }
 } else { Pass '12 is applied on this PC; dry run skipped (it refuses to stack)' }
 if ((Get-Content (Join-Path $repo 'windows-tune.ps1') -Raw) -match "'C' = @\{ name = '12-context-menu\.ps1'") { Pass 'menu row C runs 12-context-menu.ps1' } else { Fail 'menu row C for 12-context-menu.ps1 is missing' }
+
+# 32. VERA-1908: the restore point gate (pure functions, stopping rules, wtcli and menu with stand-ins)
+$out32 = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\restore-point.ps1') 2>&1; $code32 = $LASTEXITCODE; if ($code32 -eq 0) { Pass ('restore-point gate: ' + ($out32 | Select-Object -Last 1)) } else { Fail ('restore-point gate failed, exit ' + $code32 + ' ' + (($out32 | Select-Object -Last 3) -join ' ')) }
 
 if ($fails.Count) { Write-Host "`n$($fails.Count) FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "`nall green" -ForegroundColor Green
