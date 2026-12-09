@@ -301,6 +301,25 @@ difference (each file is named), 2 means it could not run or examined 0 files.
 The last line says how many files it examined. Its own tests are
 `tests\repo-sync.test.ps1`.
 
+Exit 0 means all of this is true, and nothing more:
+
+- Every folder it examined has exactly the files and folders of the committed
+  `HEAD`: no missing, no extra (an empty folder, or a top-level `.git`, counts
+  as extra), no changed content. Names are compared with exact case, so
+  `A.txt` against `a.txt` is a difference.
+- No junction or symlink exists inside an examined folder. One is a
+  difference, because the check does not follow it.
+- At least one file was examined, and every folder you named with `-Target`
+  exists. A named folder that is missing exits 2. Only the default
+  `%ProgramFiles%\windows-tune` is allowed to be absent (a SKIP line), and
+  then the run still exits 2 unless another folder was examined.
+- The working tree is clean and `origin/main...HEAD` is 0/0 (unless
+  `-SkipGit`).
+
+To name more than one folder from outside PowerShell, use
+`powershell -Command "& .\tests\repo-sync.ps1 -Target 'C:\a','C:\b'"`.
+`-File` does not split a comma list.
+
 What it cannot see:
 
 - A registry value, service or scheduled task you changed by hand outside any

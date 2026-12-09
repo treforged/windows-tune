@@ -40,53 +40,80 @@ param(
 function Get-FileHashMap {
     param(
         [string]$Dir,
-        [string[]]$Exclude = @()
+        [string[]]$Exclude = @(),
+        [switch]$SkipDotGit
     )
 
-    $map = New-Object System.Collections.Hashtable ([System.StringComparer]::OrdinalIgnoreCase)
+    $map = New-Object System.Collections.Hashtable ([System.StringComparer]::Ordinal)
     $root = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd('\')
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($root)
 
-    foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        $rel = $f.FullName.Substring($root.Length).TrimStart('\')
-        if ($rel.StartsWith('.git\', [System.StringComparison]::OrdinalIgnoreCase)) {
-            continue
-        }
-        $excludeMatch = $false
-        foreach ($pattern in $Exclude) {
-            if ($rel -like $pattern) {
-                $excludeMatch = $true
-                break
+    while ($stack.Count -gt 0) {
+        $folder = $stack.Pop()
+        $items = Get-ChildItem -LiteralPath $folder -Force
+
+        foreach ($item in $items) {
+            if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                continue
+            }
+
+            $rel = $item.FullName.Substring($root.Length).TrimStart('\')
+
+            if ($SkipDotGit) {
+                $isDotGit = $rel.Equals('.git', [System.StringComparison]::OrdinalIgnoreCase) -or $rel.StartsWith('.git\', [System.StringComparison]::OrdinalIgnoreCase)
+                if ($isDotGit) {
+                    continue
+                }
+            }
+
+            $skip = $false
+            foreach ($pattern in $Exclude) {
+                if ($rel -like $pattern) {
+                    $skip = $true
+                    break
+                }
+            }
+            if ($skip) {
+                continue
+            }
+
+            if ($item.PSIsContainer) {
+                $map[$rel + '\'] = 'DIR'
+                $stack.Push($item.FullName)
+            }
+            else {
+                $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $item.FullName).Hash.ToUpperInvariant()
+                $map[$rel] = $hash
             }
         }
-        if ($excludeMatch) {
-            continue
-        }
-        $map[$rel] = (Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToUpperInvariant()
     }
 
     return $map
 }
 
 function Compare-HashMaps {
-    param(
-        [hashtable]$Expected,
-        [hashtable]$Actual
-    )
-    $missing = @($Expected.Keys | Where-Object { $_ -notin $Actual.Keys } | Sort-Object)
-    $extra = @($Actual.Keys | Where-Object { $_ -notin $Expected.Keys } | Sort-Object)
-    $commonKeys = $Expected.Keys | Where-Object { $Actual.Keys -contains $_ }
+    param([hashtable]$Expected, [hashtable]$Actual)
+    $expectedKeys = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    foreach ($k in $Expected.Keys) { [void]$expectedKeys.Add([string]$k) }
+    $actualKeys = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    foreach ($k in $Actual.Keys) { [void]$actualKeys.Add([string]$k) }
+    $missing = @()
+    foreach ($k in $Expected.Keys) {
+        if (-not $actualKeys.Contains($k)) { $missing += $k }
+    }
+    $extra = @()
+    foreach ($k in $Actual.Keys) {
+        if (-not $expectedKeys.Contains($k)) { $extra += $k }
+    }
     $changed = @()
-    foreach ($key in $commonKeys) {
-        if ($Expected[$key] -cne $Actual[$key]) {
-            $changed += $key
-        }
+    foreach ($k in $Expected.Keys) {
+        if ($actualKeys.Contains($k) -and $Expected[$k] -cne $Actual[$k]) { $changed += $k }
     }
-    $changed = @($changed | Sort-Object)
-    return [pscustomobject]@{
-        missing = $missing
-        extra = $extra
-        changed = $changed
-    }
+    [System.Array]::Sort($missing, [System.StringComparer]::Ordinal)
+    [System.Array]::Sort($extra, [System.StringComparer]::Ordinal)
+    [System.Array]::Sort($changed, [System.StringComparer]::Ordinal)
+    return [pscustomobject]@{ missing = $missing; extra = $extra; changed = $changed }
 }
 
 function Get-GitProblems {
@@ -162,6 +189,32 @@ function Export-RepoHead {
     return $Dest
 }
 
+function Get-ReparsePoints {
+    param(
+        [string]$Dir
+    )
+    $stack = New-Object 'System.Collections.Generic.Stack[string]'
+    $root = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd('\')
+    $stack.Push($root)
+    $found = @()
+    while ($stack.Count -gt 0) {
+        $folder = $stack.Pop()
+        $items = Get-ChildItem -LiteralPath $folder -Force
+        foreach ($item in $items) {
+            $full = $item.FullName
+            $rel = $full.Substring($root.Length).TrimStart('\')
+            $attrs = $item.Attributes
+            if ($attrs -band [System.IO.FileAttributes]::ReparsePoint) {
+                $found += $rel
+            }
+            elseif ($attrs -band [System.IO.FileAttributes]::Directory) {
+                $stack.Push($full)
+            }
+        }
+    }
+    return @($found)
+}
+
 function Get-TargetReport {
     param (
         [hashtable]$Expected,
@@ -170,57 +223,85 @@ function Get-TargetReport {
     )
 
     if (-not (Test-Path -LiteralPath $Target -PathType Container)) {
+        $lines = @('SKIP ' + $Target + ': folder not found')
         return [pscustomobject]@{
-            Lines = @('SKIP ' + $Target + ': folder not found')
-            Diff = $false
-            Count = 0
+            Lines  = $lines
+            Diff   = $false
+            Count  = 0
+            Missing = $true
         }
     }
 
     $actual = Get-FileHashMap -Dir $Target -Exclude $Exclude
     $cmp = Compare-HashMaps -Expected $Expected -Actual $actual
+    $links = @(Get-ReparsePoints -Dir $Target)
 
-    $diff = ($cmp.missing.Count + $cmp.extra.Count + $cmp.changed.Count) -gt 0
+    $missingCount = $cmp.Missing.Count
+    $extraCount = $cmp.Extra.Count
+    $changedCount = $cmp.Changed.Count
+    $reparseCount = $links.Count
 
+    $diff = ($missingCount -gt 0) -or ($extraCount -gt 0) -or ($changedCount -gt 0) -or ($reparseCount -gt 0)
+
+    $lines = @()
     if (-not $diff) {
-        $lines = @('SAME ' + $Target)
-    } else {
-        $lines = @('DIFF ' + $Target + ': ' + $cmp.missing.Count + ' missing, ' + $cmp.extra.Count + ' extra, ' + $cmp.changed.Count + ' changed')
-        foreach ($path in $cmp.missing) {
-            $lines += '  missing ' + $path
+        $lines += 'SAME ' + $Target
+    }
+    else {
+        $summary = 'DIFF ' + $Target + ': ' +
+            $missingCount + ' missing, ' +
+            $extraCount + ' extra, ' +
+            $changedCount + ' changed, ' +
+            $reparseCount + ' reparse'
+        $lines += $summary
+
+        foreach ($p in $cmp.Missing) {
+            $lines += '  missing ' + $p
         }
-        foreach ($path in $cmp.extra) {
-            $lines += '  extra ' + $path
+        foreach ($p in $cmp.Extra) {
+            $lines += '  extra ' + $p
         }
-        foreach ($path in $cmp.changed) {
-            $lines += '  changed ' + $path
+        foreach ($p in $cmp.Changed) {
+            $lines += '  changed ' + $p
+        }
+        foreach ($p in $links) {
+            $lines += '  reparse ' + $p
+        }
+    }
+
+    $fileCount = 0
+    foreach ($val in $actual.Values) {
+        if ($val -ne 'DIR') {
+            $fileCount++
         }
     }
 
     return [pscustomobject]@{
-        Lines = $lines
-        Diff = $diff
-        Count = $actual.Count
+        Lines  = $lines
+        Diff   = $diff
+        Count  = $fileCount
+        Missing = $false
     }
 }
 
 function Invoke-RepoSync {
-    param (
+    param(
         [string]$Repo,
         [string[]]$Targets,
         [string[]]$Exclude = @(),
-        [switch]$SkipGit
+        [switch]$SkipGit,
+        [string[]]$Optional = @()
     )
 
     $tmp = Join-Path $env:TEMP ('repo-sync-' + [guid]::NewGuid().ToString('N'))
     $lines = New-Object System.Collections.ArrayList
     $examined = 0
     $diff = $false
+    $badTarget = $false
 
     try {
         Export-RepoHead -Repo $Repo -Dest $tmp | Out-Null
-        $expected = Get-FileHashMap -Dir $tmp -Exclude $Exclude
-
+        $expected = Get-FileHashMap -Dir $tmp -Exclude $Exclude -SkipDotGit
         foreach ($t in $Targets) {
             $r = Get-TargetReport -Expected $expected -Target $t -Exclude $Exclude
             foreach ($line in $r.Lines) {
@@ -229,6 +310,10 @@ function Invoke-RepoSync {
             $examined += $r.Count
             if ($r.Diff) {
                 $diff = $true
+            }
+            if ($r.Missing -and ($Optional -notcontains $t)) {
+                $badTarget = $true
+                $lines.Add('ERROR ' + $t + ' was named but does not exist') | Out-Null
             }
         }
     }
@@ -240,15 +325,15 @@ function Invoke-RepoSync {
 
     if (-not $SkipGit) {
         foreach ($p in Get-GitProblems -Repo $Repo) {
-            [void]$lines.Add('GIT ' + $p)
+            $lines.Add('GIT ' + $p) | Out-Null
             $diff = $true
         }
     }
 
-    [void]$lines.Add('examined ' + $examined + ' file(s) in ' + @($Targets).Count + ' target folder(s)')
+    $lines.Add('examined ' + $examined + ' file(s) in ' + @($Targets).Count + ' target folder(s)') | Out-Null
 
     $code = 0
-    if ($examined -eq 0) {
+    if ($examined -eq 0 -or $badTarget) {
         $code = 2
     }
     elseif ($diff) {
@@ -273,19 +358,21 @@ function Get-DefaultTargets {
 
 if ($MyInvocation.InvocationName -ne '.') {
     try {
+        $optional = @()
         if (-not $Target -or $Target.Count -eq 0) {
-            $folders = Get-DefaultTargets
+            $folders = @(Get-DefaultTargets)
+            $optional = @($folders[0])
         } else {
             $folders = $Target
         }
-        $result = Invoke-RepoSync -Repo $Repo -Targets $folders -Exclude $Exclude -SkipGit:$SkipGit
+        $result = Invoke-RepoSync -Repo $Repo -Targets $folders -Exclude $Exclude -SkipGit:$SkipGit -Optional $optional
         foreach ($line in $result.Lines) {
             Write-Host $line
         }
         if (-not $SkipLive) {
             $cli = Join-Path $Repo 'wtcli.ps1'
             $json = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $cli tune list) -join [Environment]::NewLine
-            $notices = Get-TuneNotices -Json $json
+            $notices = @(Get-TuneNotices -Json $json)
             foreach ($notice in $notices) {
                 Write-Host $notice
             }
