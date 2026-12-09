@@ -207,6 +207,7 @@ function Show-RevertFiles {
     try { Invoke-Checked $file.FullName -Elevated:$isAdmin } catch { Write-Host "Revert failed: $($_.Exception.Message)" -ForegroundColor Red }
 }
 
+$restoreDone = $false
 $once = [bool]$Choice
 do {
     if (-not $once) {
@@ -230,6 +231,26 @@ do {
     if ($item.changes) {
         Write-Host "This will change: $($item.changes)" -ForegroundColor Yellow
         if (-not $Yes -and (Read-Host 'Run it? [y/N]') -ne 'y') { Write-Host 'Skipped.' -ForegroundColor Yellow; continue }
+    }
+    if ($item.changes -and -not $restoreDone) {
+        if ($isAdmin) {
+            $why = Get-UnsafeRunReason (Join-Path $scriptsDir 'restore-point.ps1')
+            if (-not [string]::IsNullOrEmpty($why)) {
+                Write-Host ('REFUSED: ' + $why + '. It was not run.') -ForegroundColor Red
+                if (-not $Choice) { Read-Host 'Press Enter to close' | Out-Null }
+                exit 4
+            }
+        }
+        . (Join-Path $scriptsDir 'restore-point.ps1')
+        $gate = Invoke-RealRestoreGate -Preview $false
+        $line = Format-RestoreLine -Gate $gate
+        if ($gate.ok) { Write-Host $line -ForegroundColor Yellow }
+        if (-not $gate.ok) { Write-Host $line -ForegroundColor Red }
+        if (-not $gate.ok) {
+            if (-not $Choice) { Read-Host 'Press Enter to close' | Out-Null }
+            exit 5
+        }
+        $restoreDone = $true
     }
     $scriptPath = Join-Path $scriptsDir $item.name
     # Splat a HASHTABLE through a variable. The original @($item.args) was an

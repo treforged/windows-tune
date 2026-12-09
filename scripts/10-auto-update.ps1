@@ -156,7 +156,7 @@ function Test-UpdateZipEntries {
     }
     if ($tops.Count -ne 1) { return "the zip has $($tops.Count) top-level entries, expected one folder" }
     $top = @($tops.Keys)[0]
-    foreach ($need in 'windows-tune.ps1', 'install.ps1', 'VERSION', 'NOTICE.md', 'scripts/10-auto-update.ps1') {
+    foreach ($need in 'windows-tune.ps1', 'install.ps1', 'VERSION', 'NOTICE.md', 'scripts/10-auto-update.ps1', 'scripts/restore-point.ps1') {
         if (-not ($Names | Where-Object { (($_ -replace '\\', '/') -eq "$top/$need") })) { return "the zip is missing $need" }
     }
     return $null

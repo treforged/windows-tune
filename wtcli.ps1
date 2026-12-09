@@ -464,6 +464,15 @@ function Invoke-TuneAction {
         }
         return @{ Result = $result; Code = 1 }
     }
+    $restore = $null
+    if ($Verb -eq 'apply') {
+        . (Join-Path $Root 'scripts\restore-point.ps1')
+        $gate = Invoke-RealRestoreGate -Preview $false
+        $restore = [ordered]@{ line = (Format-RestoreLine -Gate $gate); point = $gate.point }
+        if (-not $gate.ok) {
+            return @{ Result = [ordered]@{ ok = $false; changed = $false; undo = $null; readback = $before; reason = ('restore point: ' + $gate.reason); restore_point = $restore }; Code = 1 }
+        }
+    }
     if ($Verb -eq 'apply') {
         $run = Invoke-Child -Path (Join-Path $Root $row.Script) -ArgList $row.ArgList
     } else {
@@ -486,6 +495,7 @@ function Invoke-TuneAction {
         readback = $after
         before = $before
         reason = $reason
+        restore_point = $restore
     }
     $code = 0
     if (-not $ok) {
