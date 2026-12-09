@@ -12,11 +12,11 @@ $r = Invoke-Cli $cli @('tune','list')
 Check -What 'Exit code 0' -Ok ($r.Code -eq 0)
 $j = $r.Text | ConvertFrom-Json
 Check -What 'j.ok is true' -Ok ($j.ok -eq $true)
-Check -What 'tweaks list' -Ok ((($j.tweaks.id -join ',') -eq 'power-min,core-unpark,nic,game-mode'))
+Check -What 'tweaks list' -Ok ( ( $j.tweaks.id -join ',') -eq 'power-min,core-unpark,nic,game-mode,dns,privacy' )
 $tweaks = $j.tweaks
 foreach ($tweak in $tweaks) { Check -What "tweak state $($tweak.id) is valid" -Ok ($tweak.state -in @('on','off','partial','unknown')); if ($tweak.state -eq 'unknown') { Check -What "unknown tweak $($tweak.id) has null current" -Ok ($null -eq $tweak.current) } }
-$groups = @('power-min','core-unpark','nic','game-mode')
-foreach ($group in $groups) { $tweak = $tweaks | Where-Object { $_.id -eq $group }; if ($group -eq 'game-mode') { Check -What "group $group is gaming" -Ok ($tweak.group -eq 'gaming') } else { Check -What "group $group is speed" -Ok ($tweak.group -eq 'speed') } }
+$groups = @('power-min','core-unpark','nic','game-mode','dns','privacy')
+foreach ($group in $groups) { $tweak = $tweaks | Where-Object { $_.id -eq $group }; if ($group -eq 'game-mode') { Check -What "group $group is gaming" -Ok ($tweak.group -eq 'gaming' -and $tweak.area -eq 'tune') } elseif ($group -eq 'dns' -or $group -eq 'privacy') { Check -What "group $group is network" -Ok ($tweak.group -eq 'network' -and $tweak.area -eq 'net') } else { Check -What "group $group is speed" -Ok ($tweak.group -eq 'speed' -and $tweak.area -eq 'tune') } }
 $tmp = Join-Path $env:TEMP ("wtcli-test-" + [guid]::NewGuid().ToString('N'))
 try {
     New-Item -ItemType Directory -Path (Join-Path $tmp 'scripts') | Out-Null
@@ -216,6 +216,44 @@ Check -What 'contract: version equals the VERSION file' -Ok ($c.version -eq (Get
 $r = Invoke-Cli $cli @('contract'); Check -What 'contract without -Json is refused with exit 2' -Ok ($r.Code -eq 2)
 foreach ($a in 'tune','net') { foreach ($id in @($c.areas.$a)) { $p = Invoke-Cli $cli @($a,'preview',$id); Check -What "contract: $a $id previews" -Ok ($p.Code -eq 0) } }
 $p = Invoke-Cli $cli @('net','preview','zzz'); Check -What 'contract: an id not in the list is refused' -Ok ($p.Code -eq 2)
+# GUS-91 / VERA-1908 slices 10.7-10.10: area field, DoH state, DNS row, privacy row (pure functions lifted by the Parser, then the live readers)
+$ast9 = [System.Management.Automation.Language.Parser]::ParseFile($cli, [ref]$null, [ref]$null)
+foreach ($fname9 in 'New-TweakRow','Get-DohState','Get-DnsTweakRow','Get-PrivacyTweakRow') {
+    $def9 = $ast9.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $fname9 }, $true)
+    if ($null -eq $def9) {
+        Check -What "lift $fname9" -Ok $false
+    } else {
+        . ([scriptblock]::Create($def9.Extent.Text))
+    }
+}
+Check -What 'doh: both on' -Ok ((Get-DohState -Flags @($true,$true)) -eq 'on')
+Check -What 'doh: both off' -Ok ((Get-DohState -Flags @($false,$false)) -eq 'off')
+Check -What 'doh: mixed is partial' -Ok ((Get-DohState -Flags @($true,$false)) -eq 'partial')
+Check -What 'doh: null is unknown' -Ok ((Get-DohState -Flags $null) -eq 'unknown')
+Check -What 'doh: empty is unknown' -Ok ((Get-DohState -Flags @()) -eq 'unknown')
+Check -What 'doh: one unreadable flag is unknown' -Ok ((Get-DohState -Flags @($true,$null)) -eq 'unknown')
+Check -What 'doh: single false flag is off' -Ok ((Get-DohState -Flags @($false)) -eq 'off')
+$row = Get-DnsTweakRow -Flags @($true,$false) -UndoReady $false
+Check -What 'dns row: partial with current text' -Ok ($row.state -eq 'partial' -and $row.current -eq '1 of 2 resolvers upgrade to DoH')
+Check -What 'dns row: id area group' -Ok ($row.id -eq 'dns' -and $row.area -eq 'net' -and $row.group -eq 'network')
+$row = Get-DnsTweakRow -Flags $null -UndoReady $false
+Check -What 'dns row: unreadable has null current' -Ok ($row.current -eq $null -and $row.state -eq 'unknown')
+Check -What 'privacy row: unreadable key is unknown' -Ok ((Get-PrivacyTweakRow -KeyReadable $false -Value $null -UndoReady $false).state -eq 'unknown')
+Check -What 'privacy row: value 1 is on' -Ok ((Get-PrivacyTweakRow -KeyReadable $true -Value 1 -UndoReady $false).state -eq 'on')
+Check -What 'privacy row: value 0 is off' -Ok ((Get-PrivacyTweakRow -KeyReadable $true -Value 0 -UndoReady $false).state -eq 'off')
+Check -What 'privacy row: value not set is off' -Ok ((Get-PrivacyTweakRow -KeyReadable $true -Value $null -UndoReady $false).state -eq 'off')
+$prow = Get-PrivacyTweakRow -KeyReadable $true -Value 1 -UndoReady $false; Check -What 'privacy row: area net, id privacy, needs_admin false' -Ok ($prow.area -eq 'net' -and $prow.id -eq 'privacy' -and $prow.needs_admin -eq $false)
+$r9 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $cli tune list
+$j9 = ($r9 -join "`n") | ConvertFrom-Json
+Check -What 'every tweak row has an area' -Ok (@($j9.tweaks | Where-Object { $_.area -in 'tune','net' }).Count -eq @($j9.tweaks).Count)
+# readers: a reader that throws gives unknown, never off; and every listed row is an id the contract accepts
+foreach ($rname9 in 'Get-DohFlags','Get-PrivacyReading') { $rdef9 = $ast9.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $rname9 }, $true); if ($null -eq $rdef9) { Check -What "lift $rname9" -Ok $false } else { . ([scriptblock]::Create($rdef9.Extent.Text)) } }
+function Get-DnsClientDohServerAddress { throw 'dns client unavailable' }
+function Get-ItemProperty { throw 'registry unreadable' }
+$flags9 = Get-DohFlags; Check -What 'reader: DoH read that throws is null, not false' -Ok ($null -eq $flags9); Check -What 'reader: DoH row from a throwing read is unknown with null current' -Ok ((Get-DnsTweakRow -Flags $flags9 -UndoReady $false).state -eq 'unknown' -and $null -eq (Get-DnsTweakRow -Flags $flags9 -UndoReady $false).current)
+$pr9 = Get-PrivacyReading; Check -What 'reader: privacy read that throws is KeyReadable false' -Ok ($pr9.KeyReadable -eq $false); Check -What 'reader: privacy row from a throwing read is unknown' -Ok ((Get-PrivacyTweakRow -KeyReadable $pr9.KeyReadable -Value $pr9.Value -UndoReady $false).state -eq 'unknown')
+Remove-Item Function:\Get-DnsClientDohServerAddress; Remove-Item Function:\Get-ItemProperty
+$c9 = (Invoke-Cli $cli @('contract','-Json')).Text | ConvertFrom-Json; foreach ($t9 in @($j9.tweaks)) { Check -What "row $($t9.area)/$($t9.id) is an id the contract lists" -Ok (@($c9.areas.($t9.area)) -contains $t9.id) }
 if ($script:checks -eq 0) { Write-Host 'FAIL checked nothing'; exit 2 }
 Write-Host "$($script:checks) checks, $($script:fails) failed"
 if ($script:fails -gt 0) { exit 1 } else { exit 0 }

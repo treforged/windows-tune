@@ -93,8 +93,8 @@ function Get-SideState {
 }
 
 function New-TweakRow {
-    param([string]$Id, [string]$Group, [string]$Name, [object]$Current, [object]$Recommended, [string]$State, [bool]$UndoReady, [bool]$NeedsAdmin, [string]$Why)
-    return [ordered]@{ id = $Id; group = $Group; name = $Name; current = $Current; recommended = $Recommended; state = $State; undo_ready = $UndoReady; needs_admin = $NeedsAdmin; why = $Why }
+    param([string]$Id, [string]$Group, [string]$Name, [object]$Current, [object]$Recommended, [string]$State, [bool]$UndoReady, [bool]$NeedsAdmin, [string]$Why, [string]$Area = 'tune')
+    return [ordered]@{ id = $Id; group = $Group; area = $Area; name = $Name; current = $Current; recommended = $Recommended; state = $State; undo_ready = $UndoReady; needs_admin = $NeedsAdmin; why = $Why }
 }
 
 function Get-PowerTweakRow {
@@ -194,6 +194,67 @@ function Get-NicPendingCount {
     return @{ Pending = $p.Count; Total = $total }
 }
 
+function Get-DohState {
+    param([object[]]$Flags)
+    if ($null -eq $Flags -or @($Flags).Count -eq 0) { return 'unknown' }
+    if (@($Flags | Where-Object { $null -eq $_ }).Count -gt 0) { return 'unknown' }
+    $on = @($Flags | Where-Object { $_ -eq $true }).Count
+    if ($on -eq @($Flags).Count) { return 'on' }
+    if ($on -eq 0) { return 'off' }
+    return 'partial'
+}
+
+function Get-DnsTweakRow {
+    param([object[]]$Flags, [bool]$UndoReady)
+    $state = Get-DohState -Flags $Flags
+    if ($state -eq 'unknown') { $current = $null; $total = 2 } else { $total = @($Flags).Count; $on = @($Flags | Where-Object { $_ -eq $true }).Count; $current = "$on of $total resolvers upgrade to DoH" }
+    New-TweakRow -Id 'dns' -Group 'network' -Area 'net' -Name 'Encrypted DNS (DoH)' -Current $current -Recommended "$total of $total resolvers upgrade to DoH" -State $state -UndoReady $UndoReady -NeedsAdmin $true -Why 'Sends DNS lookups to 1.1.1.1 and 1.0.0.1 over HTTPS, so your provider cannot read the names you look up.'
+}
+
+function Get-PrivacyTweakRow {
+    param([bool]$KeyReadable, [object]$Value, [bool]$UndoReady)
+
+    if (-not $KeyReadable) {
+        $current = $null
+        $state = 'unknown'
+    } elseif ($null -eq $Value) {
+        $current = 'not set (websites can read the language list)'
+        $state = 'off'
+    } elseif ([int]$Value -eq 1) {
+        $current = 'language list hidden from websites'
+        $state = 'on'
+    } else {
+        $current = 'websites can read the language list'
+        $state = 'off'
+    }
+
+    New-TweakRow -Id 'privacy' -Group 'network' -Area 'net' -Name 'Hide language list from websites' -Current $current -Recommended 'language list hidden from websites' -State $state -UndoReady $UndoReady -NeedsAdmin $false -Why 'Stops websites reading the full list of your display languages, which is used to tell visitors apart.'
+}
+
+function Get-DohFlags {
+    try {
+        $flags = @();
+        foreach ($s in '1.1.1.1','1.0.0.1') {
+            $d = Get-DnsClientDohServerAddress -ServerAddress $s -ErrorAction Stop;
+            $flags += [bool]$d.AutoUpgrade
+        }
+        return ,$flags
+    }
+    catch {
+        return $null
+    }
+}
+
+function Get-PrivacyReading {
+    try {
+        $p = Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\International\User Profile' -ErrorAction Stop;
+        return @{ KeyReadable = $true; Value = $p.HttpAcceptLanguageOptOut }
+    }
+    catch {
+        return @{ KeyReadable = $false; Value = $null }
+    }
+}
+
 function Get-TuneList {
     param([string]$Root)
     $scripts = Join-Path $Root 'scripts'
@@ -205,6 +266,9 @@ function Get-TuneList {
     $c = Get-NicPendingCount -Snapshot (Get-NicSnapshot -Staged $logic.Staged) -Staged $logic.Staged
     $rows += Get-NicTweakRow -Pending $c.Pending -Total $c.Total -UndoReady (Test-Path -LiteralPath (Join-Path $scripts '01-network-tune-revert.ps1'))
     $rows += Get-GameModeTweakRow -TaskName 'windows-tune game mode' -UndoReady (Test-Path -LiteralPath (Join-Path $scripts '09-game-mode-watcher-revert.ps1'))
+    $rows += Get-DnsTweakRow -Flags (Get-DohFlags) -UndoReady (Test-Path -LiteralPath (Join-Path $Root 'privacy\dns-encrypt-revert.ps1'))
+    $privacyReading = Get-PrivacyReading
+    $rows += Get-PrivacyTweakRow -KeyReadable $privacyReading.KeyReadable -Value $privacyReading.Value -UndoReady (Test-Path -LiteralPath (Join-Path $Root 'privacy\privacy-tune-revert.ps1'))
     return $rows
 }
 
