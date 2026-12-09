@@ -254,6 +254,37 @@ $flags9 = Get-DohFlags; Check -What 'reader: DoH read that throws is null, not f
 $pr9 = Get-PrivacyReading; Check -What 'reader: privacy read that throws is KeyReadable false' -Ok ($pr9.KeyReadable -eq $false); Check -What 'reader: privacy row from a throwing read is unknown' -Ok ((Get-PrivacyTweakRow -KeyReadable $pr9.KeyReadable -Value $pr9.Value -UndoReady $false).state -eq 'unknown')
 Remove-Item Function:\Get-DnsClientDohServerAddress; Remove-Item Function:\Get-ItemProperty
 $c9 = (Invoke-Cli $cli @('contract','-Json')).Text | ConvertFrom-Json; foreach ($t9 in @($j9.tweaks)) { Check -What "row $($t9.area)/$($t9.id) is an id the contract lists" -Ok (@($c9.areas.($t9.area)) -contains $t9.id) }
+# review fixes: junk privacy value, null DoH result, case variants
+$badValues9 = @('abc', 'x1', '', @(1,1))
+foreach ($bad9 in $badValues9) {
+    $threw9 = $false
+    try {
+        $pr9b = Get-PrivacyTweakRow -KeyReadable $true -Value $bad9 -UndoReady $false
+    } catch {
+        $threw9 = $true
+    }
+    Check -What "privacy row: junk value does not throw ($($bad9 -join '+'))" -Ok (-not $threw9)
+    Check -What "privacy row: junk value is unknown, with null current ($($bad9 -join '+'))" -Ok (-not $threw9 -and $pr9b.state -eq 'unknown' -and $null -eq $pr9b.current)
+}
+Check -What 'privacy row: text 1 is on' -Ok ((Get-PrivacyTweakRow -KeyReadable $true -Value '1' -UndoReady $false).state -eq 'on')
+Check -What 'privacy row: 2 is off' -Ok ((Get-PrivacyTweakRow -KeyReadable $true -Value 2 -UndoReady $false).state -eq 'off')
+function Get-DnsClientDohServerAddress { return $null }
+Check -What 'reader: DoH null result is null (unknown), not false' -Ok ($null -eq (Get-DohFlags))
+Remove-Item Function:\Get-DnsClientDohServerAddress
+function Get-DnsClientDohServerAddress { return [PSCustomObject]@{ ServerAddress = 'x' } }
+Check -What 'reader: DoH result without AutoUpgrade is null (unknown)' -Ok ($null -eq (Get-DohFlags))
+Remove-Item Function:\Get-DnsClientDohServerAddress
+function Get-DnsClientDohServerAddress { return [PSCustomObject]@{ AutoUpgrade = $true } }
+Check -What 'reader: DoH result with AutoUpgrade true reads two true flags' -Ok ((@(Get-DohFlags) | Measure-Object).Count -ge 1 -and (Get-DohFlags).Count -eq 2 -and (Get-DohFlags)[0] -eq $true)
+Remove-Item Function:\Get-DnsClientDohServerAddress
+$r9 = Invoke-Cli $cli @('net','preview','PRIVACY')
+Check -What 'case: net preview PRIVACY is refused with exit 2' -Ok ($r9.Code -eq 2)
+$r9 = Invoke-Cli $cli @('TUNE','preview','nic')
+Check -What 'case: TUNE preview nic is refused' -Ok ($r9.Code -eq 2)
+$r9 = Invoke-Cli $cli @('tune','PREVIEW','nic')
+Check -What 'case: tune PREVIEW nic is refused' -Ok ($r9.Code -eq 2)
+$r9 = Invoke-Cli $cli @('tune','preview','nic')
+Check -What 'case: the lowercase form still works' -Ok ($r9.Code -eq 0)
 if ($script:checks -eq 0) { Write-Host 'FAIL checked nothing'; exit 2 }
 Write-Host "$($script:checks) checks, $($script:fails) failed"
 if ($script:fails -gt 0) { exit 1 } else { exit 0 }

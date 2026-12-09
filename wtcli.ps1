@@ -220,12 +220,21 @@ function Get-PrivacyTweakRow {
     } elseif ($null -eq $Value) {
         $current = 'not set (websites can read the language list)'
         $state = 'off'
-    } elseif ([int]$Value -eq 1) {
-        $current = 'language list hidden from websites'
-        $state = 'on'
+    } elseif ($KeyReadable -and $Value -ne $null) {
+        $parsed = 0
+        if ($Value -is [array] -or [int]::TryParse([string]$Value, [ref]$parsed) -eq $false) {
+            $current = $null
+            $state = 'unknown'
+        } elseif ($parsed -eq 1) {
+            $current = 'language list hidden from websites'
+            $state = 'on'
+        } else {
+            $current = 'websites can read the language list'
+            $state = 'off'
+        }
     } else {
-        $current = 'websites can read the language list'
-        $state = 'off'
+        $current = $null
+        $state = 'unknown'
     }
 
     New-TweakRow -Id 'privacy' -Group 'network' -Area 'net' -Name 'Hide language list from websites' -Current $current -Recommended 'language list hidden from websites' -State $state -UndoReady $UndoReady -NeedsAdmin $false -Why 'Stops websites reading the full list of your display languages, which is used to tell visitors apart.'
@@ -236,6 +245,9 @@ function Get-DohFlags {
         $flags = @();
         foreach ($s in '1.1.1.1','1.0.0.1') {
             $d = Get-DnsClientDohServerAddress -ServerAddress $s -ErrorAction Stop;
+            if ($null -eq $d -or $null -eq $d.PSObject.Properties['AutoUpgrade'] -or $null -eq $d.AutoUpgrade) {
+                return $null
+            }
             $flags += [bool]$d.AutoUpgrade
         }
         return ,$flags
@@ -984,6 +996,12 @@ function Get-ContractResult {
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -TotalCount 1).Trim()
+# The contract lists lowercase ids only, so a case variant (NIC, Tune, APPLY) is refused, never quietly accepted (VERA-1909 review)
+$cased = "$Area $Action $Target"
+if (($Area -eq 'tune' -or $Area -eq 'net') -and
+    ($cased -cne $cased.ToLowerInvariant())) {
+    Write-Result ([ordered]@{ ok = $false; reason = 'unknown command: names are lowercase' }) 2
+}
 try {
     if ($Area -eq 'tune' -and $Action -eq 'list') {
         $rows = @(Get-TuneList -Root $root)
