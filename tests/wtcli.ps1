@@ -206,6 +206,16 @@ $rows = @($inv.processes) + @($inv.services) + @($inv.startup) + @($inv.drivers)
 Check -What "drivers are all denied" -Ok (@($inv.drivers | Where-Object { $_.denied -ne $true }).Count -eq 0)
 Check -What "real run: some process is trimmable" -Ok (@($inv.processes | Where-Object { $_.denied -eq $false }).Count -gt 0)
 $nd2 = Join-Path $env:TEMP ("wtcli-nodeny2-" + [guid]::NewGuid().ToString("N")); try { New-Item -ItemType Directory -Path (Join-Path $nd2 "scripts") | Out-Null; Copy-Item $cli -Destination $nd2; Copy-Item (Join-Path $repo "VERSION") -Destination $nd2; $r = Invoke-Cli (Join-Path $nd2 "wtcli.ps1") @("advisor","inventory"); $inv2 = $r.Text | ConvertFrom-Json; $open = @(@($inv2.processes) + @($inv2.services) + @($inv2.startup) | Where-Object { $_.denied -ne $true }); Check -What "no deny list: inventory exit 0, deny_list false, every row denied" -Ok (($r.Code -eq 0) -and ($inv2.deny_list -eq $false) -and (@($inv2.processes).Count -gt 0) -and ($open.Count -eq 0)) } finally { Remove-Item -LiteralPath $nd2 -Recurse -Force -ErrorAction SilentlyContinue }
+# VERA-1908 / lane N: the engine prints its own contract (Escanor system_routes.ACTIONS must equal it)
+$r = Invoke-Cli $cli @('contract','-Json'); $c = $r.Text | ConvertFrom-Json
+Check -What 'contract: exit 0 and ok true' -Ok ($r.Code -eq 0 -and $c.ok -eq $true)
+Check -What 'contract: tune ids' -Ok ((@($c.areas.tune) -join ',') -eq 'core-unpark,game-mode,nic,power-min')
+Check -What 'contract: net ids' -Ok ((@($c.areas.net) -join ',') -eq 'dns,privacy,profile')
+Check -What 'contract: verbs' -Ok ((@($c.verbs) -join ',') -eq 'preview,apply,undo')
+Check -What 'contract: version equals the VERSION file' -Ok ($c.version -eq (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -TotalCount 1).Trim())
+$r = Invoke-Cli $cli @('contract'); Check -What 'contract without -Json is refused with exit 2' -Ok ($r.Code -eq 2)
+foreach ($a in 'tune','net') { foreach ($id in @($c.areas.$a)) { $p = Invoke-Cli $cli @($a,'preview',$id); Check -What "contract: $a $id previews" -Ok ($p.Code -eq 0) } }
+$p = Invoke-Cli $cli @('net','preview','zzz'); Check -What 'contract: an id not in the list is refused' -Ok ($p.Code -eq 2)
 if ($script:checks -eq 0) { Write-Host 'FAIL checked nothing'; exit 2 }
 Write-Host "$($script:checks) checks, $($script:fails) failed"
 if ($script:fails -gt 0) { exit 1 } else { exit 0 }

@@ -27,6 +27,9 @@
                           changed:false, would, undo_path, needs_admin,
                           reason}. Never needs admin, exit 0 (2 = unknown id).
 
+    wtcli.ps1 contract -Json   READ-ONLY. {ok, engine, version, areas {tune: [ids], net: [ids]}, verbs}: every id apply|undo|preview accepts.
+                          Escanor's ACTIONS list must equal it (VERA-1909). Exit 2 without -Json.
+
     wtcli.ps1 advisor disable-startup|enable-startup <entry name>
     wtcli.ps1 advisor service-manual|service-restore <service name>
     wtcli.ps1 advisor stop <pid>  |  advisor start <process name>
@@ -45,7 +48,7 @@
     The network comparison is lifted from 01-network-tune.ps1 by AST, so the
     targets live in one place (the same way tests\preflight.ps1 stage 10 does).
 #>
-param([Parameter(Position=0)][string]$Area, [Parameter(Position=1)][string]$Action, [Parameter(Position=2)][string]$Target, [string]$Out)
+param([Parameter(Position=0)][string]$Area, [Parameter(Position=1)][string]$Action, [Parameter(Position=2)][string]$Target, [string]$Out, [switch]$Json)
 
 function Get-PowerPlanGuid {
     $output = powercfg /getactivescheme
@@ -885,6 +888,35 @@ function Get-FunctionText {
     return $fn.Extent.Text
 }
 
+function Get-ContractAreas {
+    param([string[]]$Keys)
+    $result = [ordered]@{
+        tune = @()
+        net = @()
+    }
+    foreach ($key in $Keys) {
+        if ($key -match '^(tune|net):(.+)$') {
+            $area = $matches[1]
+            $id = $matches[2]
+            $result[$area] += $id
+        }
+    }
+    $result.tune = @($result.tune | Sort-Object)
+    $result.net = @($result.net | Sort-Object)
+    return $result
+}
+
+function Get-ContractResult {
+    param([string]$Version, [string[]]$Keys)
+    return [ordered]@{
+        ok = $true
+        engine = 'windows-tune'
+        version = $Version
+        areas = (Get-ContractAreas -Keys $Keys)
+        verbs = @('preview','apply','undo')
+    }
+}
+
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -TotalCount 1).Trim()
@@ -892,7 +924,7 @@ try {
     if ($Area -eq 'tune' -and $Action -eq 'list') {
         $rows = @(Get-TuneList -Root $root)
         Write-Result ([ordered]@{ ok = $true; engine = 'windows-tune'; version = $version; tweaks = $rows }) 0
-    } elseif ($Area -eq 'advisor' -and $Action -eq 'inventory') { $denyReady = $true; try { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))) } catch { $denyReady = $false }; Write-Result (Get-AdvisorInventory -DenyReady $denyReady) 0 } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and ($Action -eq 'apply' -or $Action -eq 'undo')) { $r = Invoke-TuneAction -Root $root -Key ($Area + ':' + $Target) -Verb $Action; Write-Result $r.Result $r.Code } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and $Action -eq 'preview') { $r = Invoke-Preview -Root $root -Key ($Area + ':' + $Target); Write-Result $r.Result $r.Code } elseif ($Area -eq 'advisor' -and $Action -ne 'inventory') { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))); $r = Invoke-AdvisorAction -Verb $Action -Target $Target; Write-Result $r.Result $r.Code } else {
+    } elseif ($Area -eq 'advisor' -and $Action -eq 'inventory') { $denyReady = $true; try { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))) } catch { $denyReady = $false }; Write-Result (Get-AdvisorInventory -DenyReady $denyReady) 0 } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and ($Action -eq 'apply' -or $Action -eq 'undo')) { $r = Invoke-TuneAction -Root $root -Key ($Area + ':' + $Target) -Verb $Action; Write-Result $r.Result $r.Code } elseif (($Area -eq 'tune' -or $Area -eq 'net') -and $Action -eq 'preview') { $r = Invoke-Preview -Root $root -Key ($Area + ':' + $Target); Write-Result $r.Result $r.Code } elseif ($Area -eq 'advisor' -and $Action -ne 'inventory') { . ([scriptblock]::Create((Get-FunctionText -Path (Join-Path $root 'scripts\09-game-mode.ps1') -Name 'Test-GameModeProtected'))); $r = Invoke-AdvisorAction -Verb $Action -Target $Target; Write-Result $r.Result $r.Code } elseif ($Area -eq 'contract') { if ($Json) { Write-Result (Get-ContractResult -Version $version -Keys @((Get-ActionTable).Keys)) 0 } else { Write-Result ([ordered]@{ ok = $false; reason = 'contract needs -Json' }) 2 } } else {
         Write-Result ([ordered]@{ ok = $false; reason = "unknown command: $Area $Action" }) 2
     }
 } catch {
