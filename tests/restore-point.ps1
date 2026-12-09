@@ -304,6 +304,29 @@ finally {
     }
 }
 
+Reset-Counters
+$r = New-TuneRestorePoint -Plan 'create' -Create { throw 'VSS service failed' } -List { return @(New-Point 9 23) } -Now $now
+Check -What 'review1: create threw, a 23 h old point is NOT reused' -Ok ($r.ok -eq $false)
+Check -What 'review1: the create error is kept in the reason' -Ok ($r.reason -like '*VSS service failed*')
+Reset-Counters
+$r = New-TuneRestorePoint -Plan 'create' -Create { } -List { return @(New-Point 9 23) } -Now $now
+Check -What 'review1: no error and a 23 h old point is still reused (24 h limit)' -Ok (($r.ok -eq $true) -and ($r.created -eq $false))
+Reset-Counters
+$r = New-TuneRestorePoint -Plan 'create' -Create { } -List { return @(New-Point 9 -2) } -Now $now
+Check -What 'review1: a future dated point is NOT reused (clock skew fails closed)' -Ok ($r.ok -eq $false)
+$p = New-Point 9 -2
+$n = Get-NewestPoint -Points $p -Now $now
+Check -What 'review1: a future dated point has no age, not zero' -Ok ($null -eq $n.AgeHours)
+Reset-Counters
+$g = Invoke-RestoreGate -Preview $false -Read { throw 'cim failed' } -Create { } -List { return @() } -Now $now
+Check -What 'review2: unreadable protection tells the user to run elevated' -Ok ($g.reason -like '*elevated (as administrator)*')
+Check -What 'review2: the stop still says nothing was changed' -Ok ($g.reason -like '*Nothing was changed*')
+$menu = Get-Content -LiteralPath (Join-Path $repo 'windows-tune.ps1') -Raw
+$iCheck = $menu.IndexOf('Get-UnsafeRunReason (Join-Path $scriptsDir ''restore-point.ps1'')', [StringComparison]::Ordinal)
+$iDot = $menu.IndexOf('. (Join-Path $scriptsDir ''restore-point.ps1'')', [StringComparison]::Ordinal)
+Check -What 'review3: the menu checks the lib folder before dot-sourcing it' -Ok (($iCheck -ge 0) -and ($iDot -ge 0) -and ($iCheck -lt $iDot))
+Check -What 'review3: an unsafe lib stops the menu with exit 4' -Ok (($iCheck -ge 0) -and ($iDot -ge 0) -and ($menu.Substring($iCheck, $iDot - $iCheck) -like '*exit 4*'))
+
 $script:summaryMessage = ''
 if ($script:checks -eq 0) {
     $script:summaryMessage = 'checked nothing'

@@ -233,6 +233,14 @@ do {
         if (-not $Yes -and (Read-Host 'Run it? [y/N]') -ne 'y') { Write-Host 'Skipped.' -ForegroundColor Yellow; continue }
     }
     if ($item.changes -and -not $restoreDone) {
+        if ($isAdmin) {
+            $why = Get-UnsafeRunReason (Join-Path $scriptsDir 'restore-point.ps1')
+            if (-not [string]::IsNullOrEmpty($why)) {
+                Write-Host ('REFUSED: ' + $why + '. It was not run.') -ForegroundColor Red
+                if (-not $Choice) { Read-Host 'Press Enter to close' | Out-Null }
+                exit 4
+            }
+        }
         . (Join-Path $scriptsDir 'restore-point.ps1')
         $gate = Invoke-RealRestoreGate -Preview $false
         $line = Format-RestoreLine -Gate $gate

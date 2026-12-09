@@ -18,8 +18,8 @@ function Get-NewestPoint {
     try {
         $created = [System.Management.ManagementDateTimeConverter]::ToDateTime($highestPoint.CreationTime)
         $age = ($Now - $created).TotalHours
-        $age = [math]::Max(0, $age)
-        $age = [math]::Round($age, 1)
+        if ($age -lt 0) { $age = $null }
+        else { $age = [math]::Round($age, 1) }
         return [PSCustomObject]@{ Seq = $highestPoint.SequenceNumber; Name = $highestPoint.Description; AgeHours = $age }
     } catch {
         return [PSCustomObject]@{ Seq = $highestPoint.SequenceNumber; Name = $highestPoint.Description; AgeHours = $null }
@@ -46,7 +46,7 @@ function New-TuneRestorePoint {
     try { & $Create } catch { $createErr = $_.Exception.Message }
     try { $after = Get-NewestPoint -Points (& $List) -Now $Now } catch { $result.reason = 'could not read the restore point back: ' + $_.Exception.Message; return $result }
     if ($after -and ($null -eq $before -or $after.Seq -gt $before.Seq)) { $result.ok = $true; $result.created = $true; $result.seq = $after.Seq; $result.name = $after.Name; $result.ageHours = $after.AgeHours; return $result }
-    if ($after -and $after.AgeHours -ne $null -and $after.AgeHours -lt 24) { $result.ok = $true; $result.created = $false; $result.seq = $after.Seq; $result.name = $after.Name; $result.ageHours = $after.AgeHours; return $result }
+    if ($after -and $after.AgeHours -ne $null -and $after.AgeHours -lt 24 -and -not $createErr) { $result.ok = $true; $result.created = $false; $result.seq = $after.Seq; $result.name = $after.Name; $result.ageHours = $after.AgeHours; return $result }
     $result.reason = 'no new restore point was created'
     if ($createErr) { $result.reason += ': ' + $createErr }
     if ($after) { $result.seq = $after.Seq; $result.name = $after.Name; $result.ageHours = $after.AgeHours }
@@ -105,7 +105,7 @@ function Invoke-RestoreGate {
     }
 
     if ($plan -eq 'stop') {
-        $reason = 'System Protection could not be read, so no restore point was made. Nothing was changed.'
+        $reason = 'System Protection could not be read, so no restore point was made. Nothing was changed. Run this elevated (as administrator).'
         if ($readErr) {
             $reason += ' (' + $readErr + ')'
         }

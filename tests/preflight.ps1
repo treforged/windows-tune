@@ -1114,6 +1114,7 @@ if (Get-Command Get-UpdateAction -ErrorAction SilentlyContinue) {
         if ($got27 -eq $c27.w) { Pass "Get-UpdateAction on $($c27.n) -> $got27" } else { Fail "Get-UpdateAction on $($c27.n) said $got27, expected $($c27.w)" }
     }
     $good27 = @('windows-tune-v1.2.0/windows-tune.ps1', 'windows-tune-v1.2.0/install.ps1', 'windows-tune-v1.2.0/VERSION', 'windows-tune-v1.2.0/NOTICE.md', 'windows-tune-v1.2.0/scripts/10-auto-update.ps1', 'windows-tune-v1.2.0/LICENSE', 'windows-tune-v1.2.0/scripts/', 'windows-tune-v1.2.0/.gitignore', 'windows-tune-v1.2.0/.githooks/pre-commit', 'windows-tune-v1.2.0/labs/head-parallax/head_parallax.py', 'windows-tune-v1.2.0/privacy/telemetry-tune.ps1', 'windows-tune-v1.2.0/scripts/update-pubkey.xml', 'windows-tune-v1.2.0/tools/sign-release.ps1')   # the dotfile, hook and lab names are the real v1.1.0 layout
+    $good27 += 'windows-tune-v1.2.0/scripts/restore-point.ps1'
     $zipCases27 = @(
         @{ n = 'a normal release zip';     e = $good27;                                                   w = $false }
         @{ n = 'a ../ path';               e = $good27 + 'windows-tune-v1.2.0/../evil.ps1';               w = $true }
@@ -1125,6 +1126,7 @@ if (Get-Command Get-UpdateAction -ErrorAction SilentlyContinue) {
         @{ n = 'two top-level folders';    e = $good27 + 'other/readme.md';                               w = $true }
         @{ n = 'no install.ps1';           e = @($good27 | Where-Object { $_ -notlike '*/install.ps1' }); w = $true }
         @{ n = 'no 10-auto-update.ps1';    e = @($good27 | Where-Object { $_ -notlike '*10-auto-update.ps1' }); w = $true }
+        @{ n = 'no restore-point.ps1'; e = @($good27 | Where-Object { $_ -notlike '*scripts/restore-point.ps1' }); w = $true }
         @{ n = 'an empty zip';             e = @();                                                       w = $true }
     )
     foreach ($c27 in $zipCases27) {
@@ -1132,6 +1134,34 @@ if (Get-Command Get-UpdateAction -ErrorAction SilentlyContinue) {
         if ([bool]$bad27 -eq $c27.w) { Pass "Test-UpdateZipEntries on $($c27.n) -> $(if ($bad27) { 'refused' } else { 'accepted' })" } else { Fail "Test-UpdateZipEntries on $($c27.n): $(if ($bad27) { "refused ($bad27)" } else { 'accepted' }), expected $(if ($c27.w) { 'refused' } else { 'accepted' })" }
     }
 }
+# 33. VERA-1908: the release archive (git archive HEAD) ships scripts/restore-point.ps1
+$git33 = Get-Command git -ErrorAction SilentlyContinue
+if ($git33 -eq $null) {
+    Fail 'git not found: cannot check that the release archive ships scripts/restore-point.ps1'
+} else {
+    $zip33 = Join-Path $env:TEMP ('wt-archive-' + [guid]::NewGuid().ToString('N') + '.zip')
+    try {
+        & git -C $repo archive --format=zip -o $zip33 HEAD
+        if ($LASTEXITCODE -ne 0) {
+            Fail 'git archive HEAD failed'
+        } else {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($zip33)
+            $entries = $archive.Entries.FullName
+            $archive.Dispose()
+            if ($entries -contains 'scripts/restore-point.ps1') {
+                Pass 'git archive HEAD ships scripts/restore-point.ps1'
+            } else {
+                Fail "git archive HEAD does not list scripts/restore-point.ps1 (checked $($entries.Count) entries)"
+            }
+        }
+    } finally {
+        if (Test-Path $zip33) {
+            Remove-Item $zip33 -Force
+        }
+    }
+}
+
 # source facts a fixture cannot reach: the install path is the hash-checked one, nothing is piped to a shell,
 # the game check runs again after the download, and a fresh install ships with nothing switched on.
 $src27 = Get-Content $upd27 -Raw
