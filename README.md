@@ -290,6 +290,49 @@ the working tree into a temp folder. Non-zero exit on any failure. No admin
 needed - run it from a normal prompt, or the `-Choice 2` stage cannot prove
 the no-admin path and says so.
 
+### Is the repo the one current copy? (`tests\repo-sync.ps1`)
+
+When you change the scripts on your own PC, commit and push them, then run
+`tests\repo-sync.ps1`. It compares every file of the committed `HEAD` with the
+installed copy (`%ProgramFiles%\windows-tune`) and with the folder named by
+`ESCANOR_WT_DIR` when that is set. It also checks that `git status --porcelain`
+is empty and that `origin/main...HEAD` is 0/0. Exit 0 means the same, 1 means a
+difference (each file is named), 2 means it could not run or examined 0 files.
+The last line says how many files it examined. Its own tests are
+`tests\repo-sync.test.ps1`.
+
+Exit 0 means all of this is true, and nothing more:
+
+- Every folder it examined has exactly the files and folders of the committed
+  `HEAD`: no missing, no extra (an empty folder, or a top-level `.git`, counts
+  as extra), no changed content. Names are compared with exact case, so
+  `A.txt` against `a.txt` is a difference.
+- No junction or symlink exists inside an examined folder. One is a
+  difference, because the check does not follow it.
+- At least one file was examined, and every folder you named with `-Target`
+  exists. A named folder that is missing exits 2. Only the default
+  `%ProgramFiles%\windows-tune` is allowed to be absent (a SKIP line), and
+  then the run still exits 2 unless another folder was examined.
+- The working tree is clean and `origin/main...HEAD` is 0/0 (unless
+  `-SkipGit`).
+
+To name more than one folder from outside PowerShell, use
+`powershell -Command "& .\tests\repo-sync.ps1 -Target 'C:\a','C:\b'"`.
+`-File` does not split a comma list.
+
+What it cannot see:
+
+- A registry value, service or scheduled task you changed by hand outside any
+  script. No file holds it, so there is nothing to compare.
+- Values kept out of this public repo on purpose (machine-specific settings).
+  They are not in `HEAD` by design.
+- Any folder it was not pointed at.
+
+The live-state half is `wtcli.ps1 tune list` (current value against the
+recommended one). The check runs it read-only and prints every row that is not
+`on` as a NOTICE. A notice never changes the exit code, because a setting that
+is off may be your choice.
+
 ## Security
 
 Found something exploitable? Use the Security tab's private vulnerability
