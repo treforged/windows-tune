@@ -7,7 +7,7 @@ Earlier resume briefs said to start on Fable; they are out of date.
 
 ## 2026-12-10 16:10 - GUS-85 LEAK REPRODUCED (read 16:08, 73 h after the 12-07 15:08 boot)
 
-- Paged pool 6037 MB, nonpaged 2071 MB, free 6341 MB. Tag Toke 1760.7 MB (81 MB 2.3 h after boot on 12-07; 20 MB on 11-25). Also nonpaged SeTl 97.9 MB with 801637 live objects. Top handle holders are ordinary (svchost 11724: 13047, explorer 10835), so no single process explains it. WpnUserService 11724 shows 13047 handles. Next: find which process owns the Toke/SeTl objects (kernel-side; try poolmon per-process via a handle diff, or a logoff-session count with `qwinsta`), and tell Sam. HELD: 10.6 and GUS-92 UAC until Sam sends "Tre at PC".
+- Paged pool 6037 MB, nonpaged 2071 MB, free 6341 MB. Tag Toke 1760.7 MB (81 MB 2.3 h after boot on 12-07; 20 MB on 11-25). Also nonpaged SeTl 97.9 MB with 801637 live objects. Top handle holders are ordinary (svchost 11724: 13047, explorer 10835), so no single process explains it. WpnUserService 11724 shows 13047 handles. Owner trace needs elevation (handle64 -a Token counts per process): add it to the same UAC sitting as 10.6 and GUS-92. Next: find which process owns the Toke/SeTl objects (kernel-side; try poolmon per-process via a handle diff, or a logoff-session count with `qwinsta`), and tell Sam. HELD: 10.6 and GUS-92 UAC until Sam sends "Tre at PC".
 
 ## 2026-12-10 16:10 - VERA-1997 DONE (6ce5254, pushed); v1.4.0 drafts ready
 
