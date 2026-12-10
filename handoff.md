@@ -5,6 +5,12 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 19:00 - DESK CLOSING; windows-tune now runs as a subagent under the head Vera (Sam ruling, SAM-1995)
+
+- DONE today: VERA-1997 (6ce5254), GUS-92 + SAM-2121 + VERA-1908 (UAC sitting 18:06), VERA-1907 + SAM-2122 (v1.4.0 released, tag e345219, install.ps1 pinned), GUS-76 closed, tools/release-cut.ps1 + tests/release-cut.ps1 (9 checks, 2 red mutants, never run live).
+- OPEN, hand to head Vera: GUS-85 (deferred to 19:17). Slow leak, Toke +16 MB/h, cause unproven (not WpnUserService, not logon sessions, only 1875 Token handles). Take a reading at 19:17 and 20:17: `powershell -NoProfile -ExecutionPolicy Bypass -File claudecontext/tools/Gus-Pool-Tags.ps1` (grep Toke, SeTl); baseline 18:07 Toke 1818.5 MB, paged 6260, nonpaged 2142. Tell Sam at once if paged pool passes 8000 MB. No PC restart (Sam).
+- Tre's BIOS line (ErP off, Resume By PCI-E on, then a real wake test) is with Sam. Optional: add tests/release-cut.ps1 to preflight.
+
 ## 2026-12-10 18:40 - v1.4.0 RELEASED (VERA-1907, SAM-2122 closed)
 
 - Tre typed "1. yes" in this tab. Tag v1.4.0 -> e345219, release https://github.com/treforged/windows-tune/releases/tag/v1.4.0 with zip + .sig; asset digest equals e2c54a2eb5dfdf50fa0e5969e1b34efb120baa682c54a4c5ada56ecb4444ca35. install.ps1 repinned (main 0/0), live install verified the hash and printed "What's new in v1.4.0". Engine pin 6019f2f2895a (openjarvis 1d34e158). Worktree and branch removed.
