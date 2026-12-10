@@ -3,6 +3,13 @@
 The installer prints the section for the version it just installed.
 Each release adds its section at the top, as `## vX.Y.Z - YYYY-MM-DD`.
 
+## v1.4.0 - 2026-12-10
+
+- Every change made through the menu or `wtcli` now creates a Windows restore point first. It checks System Protection (turns it on and says so if it was off), reads the new point back and shows its number and name. If creation fails, the change does not run. Windows allows one point per 24 hours, so the tool then shows the newest point, its age and the `rstrui` roll-back step. Preview creates none.
+- Preview mode (`wtcli ... preview`) shows what a change would do and where its undo goes, and changes nothing.
+- `wtcli` readback for encrypted DNS and the privacy tweak now reads the real state, so "changed" is true only when the setting changed.
+- Checked on a real PC with an elevated run: preview made no restore point; the real gate created or reused one and showed it.
+
 ## v1.3.0 - 2026-11-19
 
 - New menu option C: tidy the right-click menu. It adds "Open in Admin Terminal" to folders and drives, and hides the Clipchamp, OneDrive, Copilot and Defender-scan items. Your user only, no admin needed, with an undo. It reads each app's own menu IDs, so it works across app versions.
