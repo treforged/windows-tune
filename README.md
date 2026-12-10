@@ -89,6 +89,18 @@ own machine, do not keep it. `05 -AddDevExclusions` is opt-in for that reason.
 `python`/`node`/`git` spawn gets scanned before it runs. On a machine driving
 agent tooling that fires several subprocesses per action, it dominates.
 
+## Download
+
+**[Download windows-tune v1.4.0](https://github.com/treforged/windows-tune/releases/tag/v1.4.0)** (zip, with its SHA256 beside it on the release page).
+
+1. Download the zip from the release page. Check its SHA256 against the value on that page: `Get-FileHash .\windows-tune-v1.4.0.zip -Algorithm SHA256`.
+2. Run `install.ps1` from the zip, from an **elevated** PowerShell. It puts the tool in `%ProgramFiles%\windows-tune` and runs nothing.
+3. Double-click `Run-WindowsTune.cmd`. Windows asks for administrator rights once (the normal UAC prompt).
+4. Use the **preview** options first. They are read-only: they change nothing and create no restore point.
+5. Before any change, the tool creates a Windows restore point and shows its number and name. If it cannot create one, it stops and says why. To roll back, run `rstrui`.
+
+What it sends off the PC: nothing. There is no one-line `irm | iex` install, on purpose (see Install above).
+
 ## Install
 
 Read [NOTICE.md](NOTICE.md) first. It is short and it is the whole risk and
