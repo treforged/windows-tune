@@ -5,6 +5,10 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 17:17 - GUS-85 +1 h: Toke still grows, cause UNPROVEN
+
+- 17:17: Toke 1804.9 MB (1761.3 at 16:13 pre-restart, 1764.2 at 16:20), so +43.6 MB in 64 min, about 41 MB/h, faster than the 24 MB/h 3-day average. Paged 6186 MB, nonpaged 2208 MB, SeTl 100.3 MB (821761 live, 97.9 MB / 801637 at 16:08), handles 273936, WpnUserService 513 handles (new pid 19944, so it leaks only slowly or not at all). GUS-85 stays open. Next: elevated per-process token trace in the UAC sitting; poolmon by tag caller is not available without a kernel debugger.
+
 ## 2026-12-10 16:21 - GUS-85: WpnUserService restart did NOT free Toke
 
 - Restarted WpnUserService_92415 at 16:13 (Sam ruling, no game). Before: Toke 1761.3 MB, paged 5917, handles 284018, WpnUser 13055 handles. +7 min: Toke 1764.2 MB, paged 5931, handles 274274 (-9.7k), WpnUser 488 handles. Handles fell, Toke did not, so WpnUserService is NOT the owner of the Toke memory. Cause still unproven. +1 h reading due 17:17. Next: elevated per-process token trace (UAC sitting) or check Toke growth rate over the next hour.
