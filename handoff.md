@@ -5,6 +5,13 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 18:07 - UAC SITTING DONE (3 of 3): GUS-92, 10.6, owner trace
+
+- GUS-92: NIC wake_armed False -> True. Undo: powercfg /devicedisablewake "Realtek Gaming 2.5GbE Family Controller". BIOS (ErP off, Resume By PCI-E on) and a real wake test are Tre's. Rows GUS-92, SAM-2121 closed.
+- 10.6 (VERA-1908 closed): preview made 0 points (2 before, 2 after); real gate ok, reused restore point 270 (14.7 h old). Failure path proven on fixture only, not live.
+- GUS-85 trace: elevated, only 1875 Token handles in all processes (top svchost 1924: 444), so handles cannot explain Toke 1818.5 MB; owner is kernel or driver, UNPROVEN. 18:07: paged 6260, nonpaged 2142, SeTl 101.1 MB (827962 live). Toke +13.6 MB in 50 min (16 MB/h). Readings 19:17 and 20:17 still scheduled. Log: claudecontext/tools/Vera-UAC-Sitting-1210.log.
+- NEXT: VERA-1907 part 2: v1.4.0 (fill the changelog with the 10.6 result, apply README Download section, run tools/release-pin.ps1 -Mode Write, zip + SHA256 + signature), then Tre's typed yes in this tab before the public release.
+
 ## 2026-12-10 17:17 - GUS-85 +1 h: Toke still grows, cause UNPROVEN
 
 - 17:17: Toke 1804.9 MB (1761.3 at 16:13 pre-restart, 1764.2 at 16:20), so +43.6 MB in 64 min, about 41 MB/h, faster than the 24 MB/h 3-day average. Paged 6186 MB, nonpaged 2208 MB, SeTl 100.3 MB (821761 live, 97.9 MB / 801637 at 16:08), handles 273936, WpnUserService 513 handles (new pid 19944, so it leaks only slowly or not at all). GUS-85 stays open. Next: elevated per-process token trace in the UAC sitting; poolmon by tag caller is not available without a kernel debugger.
