@@ -98,6 +98,7 @@ Set-Content -LiteralPath (Join-Path $PSScriptRoot 'privacy-tune-revert.ps1') -Va
 exit 0
 '@
     Set-Content -LiteralPath $privacyScript -Value $scriptContent
+    $env:WTCLI_STUB_DIR = (Join-Path $fx "privacy")  # stub reader: the fixture marker stands in for the real privacy state
     $r = Invoke-Cli $fxCli @('net','undo','privacy')
     Check -What 'undo before apply refuses: no undo recorded, exit 1' -Ok (($r.Code -eq 1) -and (($r.Text | ConvertFrom-Json).reason -eq 'no undo recorded'))
     $out = Join-Path $fx 'out.json'
@@ -109,7 +110,13 @@ exit 0
     Check -What '-Out file equals stdout' -Ok ((Test-Path -LiteralPath $out) -and ((Get-Content -LiteralPath $out -Raw).Trim().TrimStart([char]0xFEFF) -eq $r.Text.Trim()))
     $r = Invoke-Cli $fxCli @('net','undo','privacy')
     Check -What 'fixture undo exit 0 and the change is gone' -Ok (($r.Code -eq 0) -and -not (Test-Path -LiteralPath $marker))
-    Check -What 'undo readback says no undo file' -Ok ((($r.Text | ConvertFrom-Json).readback) -eq 'no undo file')
+    Check -What 'undo readback is the real privacy state (off), not an undo-file string' -Ok ((($r.Text | ConvertFrom-Json).readback) -eq 'websites can read the language list')
+    Check -What 'apply readback was the on state' -Ok ($j.readback -eq 'language list hidden from websites' -and $j.before -eq 'websites can read the language list')
+    New-Item -ItemType File -Path (Join-Path $env:WTCLI_STUB_DIR "doh.txt") | Out-Null
+    Check -What 'stub DoH on reads 1 of 2 flags true,true' -Ok (([string]::Join(',', [object[]](Get-DohFlags))) -eq 'True,True')
+    Check -What 'dns readback follows the real DoH state' -Ok ((Get-Readback -Root $fx -Row (Get-ActionTable)['net:dns']) -eq '2 of 2 resolvers upgrade to DoH')
+    Remove-Item -LiteralPath (Join-Path $env:WTCLI_STUB_DIR "doh.txt")
+    Check -What 'dns readback off after the DoH state clears' -Ok ((Get-Readback -Root $fx -Row (Get-ActionTable)['net:dns']) -eq '0 of 2 resolvers upgrade to DoH')
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $isAdmin)
     {
@@ -119,6 +126,7 @@ exit 0
 }
 finally
 {
+    Remove-Item Env:\WTCLI_STUB_DIR -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $fx -Recurse -Force -ErrorAction SilentlyContinue
 }
 # stage 6: preview changes nothing (GUS-89, Vera VERA-1198)

@@ -241,6 +241,11 @@ function Get-PrivacyTweakRow {
 }
 
 function Get-DohFlags {
+    # Test stub (VERA-1997): WTCLI_STUB_DIR points at a fixture dir; doh.txt present = both resolvers on. Real run never sets it.
+    if ($env:WTCLI_STUB_DIR) {
+        $on = Test-Path -LiteralPath (Join-Path $env:WTCLI_STUB_DIR 'doh.txt')
+        return ,@($on, $on)
+    }
     try {
         $flags = @();
         foreach ($s in '1.1.1.1','1.0.0.1') {
@@ -258,6 +263,12 @@ function Get-DohFlags {
 }
 
 function Get-PrivacyReading {
+    # Test stub (VERA-1997): applied.txt in the fixture dir = opt-out on (1), absent = 0.
+    if ($env:WTCLI_STUB_DIR) {
+        $v = 0
+        if (Test-Path -LiteralPath (Join-Path $env:WTCLI_STUB_DIR 'applied.txt')) { $v = 1 }
+        return @{ KeyReadable = $true; Value = $v }
+    }
     try {
         $p = Get-ItemProperty -LiteralPath 'HKCU:\Control Panel\International\User Profile' -ErrorAction Stop;
         return @{ KeyReadable = $true; Value = $p.HttpAcceptLanguageOptOut }
@@ -450,7 +461,7 @@ function Get-ActionTable {
         UndoArgs = @()
         UndoAlways = $false
         Admin = $true
-        Tweak = $null
+        Tweak = 'dns'
     }
     $table['net:privacy'] = @{
         Script = 'privacy\privacy-tune.ps1'
@@ -459,7 +470,7 @@ function Get-ActionTable {
         UndoArgs = @()
         UndoAlways = $false
         Admin = $false
-        Tweak = $null
+        Tweak = 'privacy'
     }
     return $table
 }
@@ -485,6 +496,16 @@ function Get-Readback {
         [string]$Root,
         [hashtable]$Row
     )
+    if ($Row.Tweak -eq 'dns' -or $Row.Tweak -eq 'privacy') {
+        # Real state only (VERA-1997); these two need no NIC logic, so a tree without 01-network-tune still reads back.
+        if ($Row.Tweak -eq 'dns') {
+            $t = Get-DnsTweakRow -Flags (Get-DohFlags) -UndoReady $false
+        } else {
+            $pr = Get-PrivacyReading
+            $t = Get-PrivacyTweakRow -KeyReadable $pr.KeyReadable -Value $pr.Value -UndoReady $false
+        }
+        return [string]$t.current
+    }
     if ($null -ne $Row.Tweak) {
         $t = @(Get-TuneList -Root $Root | Where-Object { $_.id -eq $Row.Tweak })
         if ($t.Count -gt 0) {
