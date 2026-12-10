@@ -1480,6 +1480,9 @@ if ((Get-Content (Join-Path $repo 'windows-tune.ps1') -Raw) -match "'C' = @\{ na
 # 32. VERA-1908: the restore point gate (pure functions, stopping rules, wtcli and menu with stand-ins)
 $out32 = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tests\restore-point.ps1') 2>&1; $code32 = $LASTEXITCODE; if ($code32 -eq 0) { Pass ('restore-point gate: ' + ($out32 | Select-Object -Last 1)) } else { Fail ('restore-point gate failed, exit ' + $code32 + ' ' + (($out32 | Select-Object -Last 3) -join ' ')) }
 
+# 33. VERA-1980: the engine pin must match this tree (a stale pin makes the Escanor elevated stager refuse). Exit 1 = stale, exit 2 = nothing checked; both fail.
+$out33 = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'tools\release-pin.ps1') -Mode Check 2>&1; $code33 = $LASTEXITCODE; if ($code33 -eq 0) { Pass ('engine pin fresh: ' + ($out33 | Select-Object -Last 1)) } else { Fail ('engine pin check failed, exit ' + $code33 + ' ' + (($out33 | Select-Object -Last 4) -join ' ')) }
+
 if ($fails.Count) { Write-Host "`n$($fails.Count) FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "`nall green" -ForegroundColor Green
 exit 0

@@ -77,3 +77,7 @@ anything. See `handoff.md`, 2026-09-03.
 **This machine's component store is damaged, and 04 now REFUSES to clean a
 damaged store** rather than reporting success over the top of it. DISM has
 contradicted itself here before. Do not "fix" that refusal — it is the feature.
+
+## Release flow: the engine pin (VERA-1980)
+
+Named step before every release commit: `powershell tools\release-pin.ps1 -Mode Write`. It runs `openjarvis-personal/scripts/pin_engine.py` on this tree, rewrites `engine_pin.json` there and prints `pin before/after` plus each changed file. Paste those lines in the release commit body and commit the pin in openjarvis-personal. `tests/preflight.ps1` stage 33 runs `-Mode Check` and fails on a stale pin (exit 1) or a missing openjarvis-personal (exit 2). Proven red with a one-line change to `scripts/11-recommended.ps1`.
