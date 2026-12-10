@@ -5,6 +5,11 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 - VERA-1980 DONE: engine pin release step and gate
+
+- `tools/release-pin.ps1 -Mode Write` regenerates the pin via openjarvis-personal `scripts/pin_engine.py` and prints pin before/after plus changed files for the release commit body. Preflight stage 33 runs `-Mode Check`: stale pin exit 1, missing openjarvis-personal exit 2, both fail. Pushed aaa81e9. Pin 655c0c1a5511 (25 files). Mutant red, restored. No release cut.
+- NEXT: VERA-1921 (net:dns and net:privacy readback ignores real DoH/privacy state; feed Get-DohState/Get-PrivacyReading into Get-Readback, wtcli.ps1 around line 416). Then the real elevated run (10.6, VERA-1917 D) when Tre is at the PC.
+
 ## 2026-12-07 17:45 - DESK MOVES TO VERA (Tre ruling via Sam). Gus closed. Resume here FIRST
 
 No code changed in this session. The tree is clean except this file. State of the four live rows:
