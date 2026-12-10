@@ -5,6 +5,10 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 18:15 - GUS-85 read-only owner check: logon sessions and drivers
+
+- Win32_LogonSession: 3 sessions only (2 interactive, 1 type 4), so no logon-session leak. Toke is the kernel's own token tag, so a driver list cannot name the owner; running third-party drivers seen: AMDRyzenMasterDriver V26 and V31, cpuz162, FeizVMO64, googledrivefs32452, NTIOLib (MSI Center), hidvirtualdriver, logi_*. None is proven. Toke growth now 16 MB/h (1804.9 at 17:17, 1818.5 at 18:07), under Sam's 20 MB/h line: logged as a SLOW LEAK, cause unproven. Readings 19:17 and 20:17 stay. BIOS (ErP off, Resume By PCI-E on) is one line for Tre via Sam.
+
 ## 2026-12-10 18:07 - UAC SITTING DONE (3 of 3): GUS-92, 10.6, owner trace
 
 - GUS-92: NIC wake_armed False -> True. Undo: powercfg /devicedisablewake "Realtek Gaming 2.5GbE Family Controller". BIOS (ErP off, Resume By PCI-E on) and a real wake test are Tre's. Rows GUS-92, SAM-2121 closed.
