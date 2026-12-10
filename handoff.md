@@ -5,6 +5,12 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 16:10 - VERA-1997 DONE (6ce5254, pushed); v1.4.0 drafts ready
+
+- Readback for net:dns and net:privacy reads the real state (stub reader WTCLI_STUB_DIR for fixtures only). Gates: wtcli 142, restore-point 84, preflight green; pin dab08c79fd1a (openjarvis c510b1d7). Mutants red, restored.
+- SAM RULING 12-10 (SAM-2122): cut v1.4.0 only after run 10.6 passes; public release needs Tre's typed yes in this tab. Drafts (not in repo): Documents/Desktop-Stash/windows-tune-v1.4.0-draft/ (README Download section, changelog).
+- NEXT: run 10.6 and GUS-92 UAC (Vera-WoL-Enable.ps1) in ONE sitting when Tre is at the PC with no game. Then fill the changelog, apply README, run tools/release-pin.ps1 -Mode Write, build zip+SHA256+signature, ask Tre for the typed yes.
+
 ## 2026-12-10 - VERA-1980 DONE: engine pin release step and gate
 
 - `tools/release-pin.ps1 -Mode Write` regenerates the pin via openjarvis-personal `scripts/pin_engine.py` and prints pin before/after plus changed files for the release commit body. Preflight stage 33 runs `-Mode Check`: stale pin exit 1, missing openjarvis-personal exit 2, both fail. Pushed aaa81e9. Pin 655c0c1a5511 (25 files). Mutant red, restored. No release cut.
