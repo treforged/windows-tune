@@ -5,6 +5,10 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 16:21 - GUS-85: WpnUserService restart did NOT free Toke
+
+- Restarted WpnUserService_92415 at 16:13 (Sam ruling, no game). Before: Toke 1761.3 MB, paged 5917, handles 284018, WpnUser 13055 handles. +7 min: Toke 1764.2 MB, paged 5931, handles 274274 (-9.7k), WpnUser 488 handles. Handles fell, Toke did not, so WpnUserService is NOT the owner of the Toke memory. Cause still unproven. +1 h reading due 17:17. Next: elevated per-process token trace (UAC sitting) or check Toke growth rate over the next hour.
+
 ## 2026-12-10 16:10 - GUS-85 LEAK REPRODUCED (read 16:08, 73 h after the 12-07 15:08 boot)
 
 - Paged pool 6037 MB, nonpaged 2071 MB, free 6341 MB. Tag Toke 1760.7 MB (81 MB 2.3 h after boot on 12-07; 20 MB on 11-25). Also nonpaged SeTl 97.9 MB with 801637 live objects. Top handle holders are ordinary (svchost 11724: 13047, explorer 10835), so no single process explains it. WpnUserService 11724 shows 13047 handles. Owner trace needs elevation (handle64 -a Token counts per process): add it to the same UAC sitting as 10.6 and GUS-92. Next: find which process owns the Toke/SeTl objects (kernel-side; try poolmon per-process via a handle diff, or a logoff-session count with `qwinsta`), and tell Sam. HELD: 10.6 and GUS-92 UAC until Sam sends "Tre at PC".
