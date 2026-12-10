@@ -5,6 +5,13 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 18:25 - v1.4.0 STAGED LOCALLY, NOT PUBLISHED (VERA-1907 part 2; Sam: local build only)
+
+- Local branch `release-1.4.0` (worktree Documents/Desktop-Stash/wt-release-1.4.0), one commit: VERSION v1.4.0, CHANGELOG v1.4.0 section (dated 2026-12-10, includes the 10.6 result), README `## Download` section above `## Install`. Not pushed, no tag, no release.
+- Zip Documents/Desktop-Stash/windows-tune-v1.4.0.zip (git archive of that commit, one top folder, 65 files), SHA256 e2c54a2eb5dfdf50fa0e5969e1b34efb120baa682c54a4c5ada56ecb4444ca35, signature .zip.sig verified at signing. Tested: install.ps1 -FromZip with the right hash installs and prints "What's new in v1.4.0"; with a zero hash it refuses and unpacks nothing.
+- AT RELEASE (needs Tre's typed yes in this tab): 1) in the main tree `git merge --ff-only release-1.4.0`; 2) `powershell tools\release-pin.ps1 -Mode Write` and commit the pin in openjarvis-personal; 3) preflight green; 4) push, tag v1.4.0 on the release commit, `gh release create v1.4.0` with the zip and .sig; 5) check the GitHub asset digest equals the SHA256 above (rebuild the zip if the commit changed); 6) repin install.ps1 ReleaseTag/ReleaseSha256 in one commit; 7) remove the worktree. The README Download link is live only after step 4.
+- Preflight in the worktree fails only stage 33 (no sibling openjarvis-personal there); everything else passed.
+
 ## 2026-12-10 18:15 - GUS-85 read-only owner check: logon sessions and drivers
 
 - Win32_LogonSession: 3 sessions only (2 interactive, 1 type 4), so no logon-session leak. Toke is the kernel's own token tag, so a driver list cannot name the owner; running third-party drivers seen: AMDRyzenMasterDriver V26 and V31, cpuz162, FeizVMO64, googledrivefs32452, NTIOLib (MSI Center), hidvirtualdriver, logi_*. None is proven. Toke growth now 16 MB/h (1804.9 at 17:17, 1818.5 at 18:07), under Sam's 20 MB/h line: logged as a SLOW LEAK, cause unproven. Readings 19:17 and 20:17 stay. BIOS (ErP off, Resume By PCI-E on) is one line for Tre via Sam.
