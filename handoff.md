@@ -5,6 +5,12 @@ Newest first. Public repo - nothing machine-specific goes in this file.
 Resume this desk on **Opus** (the manager default since 2026-09-02).
 Earlier resume briefs said to start on Fable; they are out of date.
 
+## 2026-12-10 18:40 - v1.4.0 RELEASED (VERA-1907, SAM-2122 closed)
+
+- Tre typed "1. yes" in this tab. Tag v1.4.0 -> e345219, release https://github.com/treforged/windows-tune/releases/tag/v1.4.0 with zip + .sig; asset digest equals e2c54a2eb5dfdf50fa0e5969e1b34efb120baa682c54a4c5ada56ecb4444ca35. install.ps1 repinned (main 0/0), live install verified the hash and printed "What's new in v1.4.0". Engine pin 6019f2f2895a (openjarvis 1d34e158). Worktree and branch removed.
+- Tre 12-10: this desk should not have been opened as its own tab; windows-tune work belongs as a subagent under the head Vera tab (openjarvis-personal). Sent to Sam for the routing rule.
+- OPEN: GUS-85 (readings 19:17, 20:17, slow leak 16 MB/h). Sam approved building tools/release-cut.ps1 (dry-run default, refuses without a typed-yes flag, digest check cannot be skipped, red mutant that skips it, never run live).
+
 ## 2026-12-10 18:25 - v1.4.0 STAGED LOCALLY, NOT PUBLISHED (VERA-1907 part 2; Sam: local build only)
 
 - Local branch `release-1.4.0` (worktree Documents/Desktop-Stash/wt-release-1.4.0), one commit: VERSION v1.4.0, CHANGELOG v1.4.0 section (dated 2026-12-10, includes the 10.6 result), README `## Download` section above `## Install`. Not pushed, no tag, no release.
